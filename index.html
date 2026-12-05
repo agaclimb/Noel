@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renne saute-cadeaux</title>
+<style>
+  :root { --nuit:#0f2a43; --neige:#f4f8fb; --rouge:#c8283c; --or:#f2c14e; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; margin:0; background:var(--nuit); color:var(--neige);
+    font-family: Georgia, "Times New Roman", serif; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:12px; }
+  h1 { margin:0; font-size:1.6rem; color:var(--or); letter-spacing:.02em; }
+  canvas { width:100%; max-width:800px; height:auto; border-radius:10px; background:#173a5c;
+    touch-action:manipulation; cursor:pointer; }
+  p { margin:0; font-size:.95rem; opacity:.85; text-align:center; }
+</style>
+</head>
+<body>
+  <h1>Renne saute-cadeaux</h1>
+  <canvas id="jeu" width="800" height="300"></canvas>
+  <p>Espace, flèche haut ou toucher l'écran pour sauter.</p>
+
+<script>
+const canvas = document.getElementById('jeu');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height, SOL = 240;
+
+const renne = { x: 70, y: SOL, vy: 0, taille: 48, auSol: true };
+let cadeaux, flocons, score, record, vitesse, finDuJeu, enCours, prochain;
+record = 0;
+
+flocons = Array.from({length: 40}, () => ({
+  x: Math.random()*W, y: Math.random()*SOL, r: 1+Math.random()*2, v: .3+Math.random()*.8
+}));
+
+function reset() {
+  cadeaux = []; score = 0; vitesse = 5; finDuJeu = false; enCours = true; prochain = 60;
+  renne.y = SOL; renne.vy = 0; renne.auSol = true;
+}
+reset(); enCours = false;
+
+function sauter() {
+  if (finDuJeu) { reset(); return; }
+  if (!enCours) enCours = true;
+  if (renne.auSol) { renne.vy = -12.5; renne.auSol = false; }
+}
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); sauter(); }
+});
+canvas.addEventListener('pointerdown', sauter);
+
+function maj() {
+  for (const f of flocons) {
+    f.y += f.v; f.x -= .3;
+    if (f.y > SOL) { f.y = 0; f.x = Math.random()*W; }
+    if (f.x < 0) f.x = W;
+  }
+  if (!enCours || finDuJeu) return;
+
+  renne.vy += 0.65;
+  renne.y += renne.vy;
+  if (renne.y >= SOL) { renne.y = SOL; renne.vy = 0; renne.auSol = true; }
+
+  prochain--;
+  if (prochain <= 0) {
+    const t = 30 + Math.random()*20;
+    cadeaux.push({ x: W, l: t, h: t });
+    prochain = 55 + Math.random()*55 - vitesse*2;
+  }
+  for (const c of cadeaux) c.x -= vitesse;
+  cadeaux = cadeaux.filter(c => c.x + c.l > 0);
+
+  // collision (boîte un peu réduite pour rester juste)
+  const rx = renne.x + 8, rw = renne.taille - 18;
+  const ry = renne.y - renne.taille + 8, rh = renne.taille - 12;
+  for (const c of cadeaux) {
+    if (rx < c.x + c.l && rx + rw > c.x && ry < SOL + 0 && ry + rh > SOL - c.h) {
+      finDuJeu = true; record = Math.max(record, Math.floor(score));
+    }
+  }
+  score += .12; vitesse += .0015;
+}
+
+function dessinerCadeau(c) {
+  const y = SOL - c.h;
+  ctx.fillStyle = '#c8283c'; ctx.fillRect(c.x, y, c.l, c.h);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillRect(c.x + c.l/2 - 3, y, 6, c.h);
+  ctx.fillRect(c.x, y + c.h/2 - 3, c.l, 6);
+  ctx.beginPath(); ctx.arc(c.x + c.l/2 - 7, y - 3, 6, 0, 7); ctx.arc(c.x + c.l/2 + 7, y - 3, 6, 0, 7); ctx.fill();
+}
+
+function dessiner() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#f4f8fb';
+  for (const f of flocons) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
+  ctx.fillRect(0, SOL, W, H - SOL);
+  ctx.fillStyle = '#dbe7f0'; ctx.fillRect(0, SOL, W, 4);
+
+  cadeaux.forEach(dessinerCadeau);
+
+  ctx.font = renne.taille + 'px serif'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('🦌', renne.x, renne.y + 4);
+
+  ctx.fillStyle = '#f4f8fb'; ctx.font = '20px Georgia'; ctx.textAlign = 'right';
+  ctx.fillText('Score ' + Math.floor(score) + '   Record ' + record, W - 16, 30);
+
+  ctx.textAlign = 'center';
+  if (!enCours) {
+    ctx.font = '26px Georgia'; ctx.fillText('Appuie sur espace pour commencer', W/2, 120);
+  }
+  if (finDuJeu) {
+    ctx.fillStyle = '#f2c14e'; ctx.font = '34px Georgia'; ctx.fillText('Cadeau raté !', W/2, 110);
+    ctx.fillStyle = '#f4f8fb'; ctx.font = '20px Georgia'; ctx.fillText('Espace pour rejouer', W/2, 145);
+  }
+  ctx.textAlign = 'left';
+}
+
+(function boucle() { maj(); dessiner(); requestAnimationFrame(boucle); })();
+</script>
+</body>
+</html>
